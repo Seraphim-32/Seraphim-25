@@ -7,6 +7,7 @@ const DEFAULTS = () => ({
   users: {},
   replies: [],
   disabled: [],
+  admins: [],
   accounts: [],
   activeAccount: null,
 });

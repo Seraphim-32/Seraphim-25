@@ -10,10 +10,10 @@ module.exports = {
   role: 1,
   groupOnly: true,
   async run(ctx) {
-    const { api, event, send, permissions, config } = ctx;
+    const { api, event, send, permissions, config, store } = ctx;
     const id = target(ctx);
     if (!id) return send('رد على رسالة العضو أو أشر إليه.');
-    const protectedIds = [...config.developerIds, ...config.adminIds, String(api.getCurrentUserID())];
+    const protectedIds = [...config.developerIds, ...config.adminIds, ...store.data.admins, String(api.getCurrentUserID())];
     if (protectedIds.includes(id) || id === event.senderID) return send('لا يمكن إخراج هذا الحساب.');
     await call(api, 'removeUserFromGroup', id, event.threadID);
     permissions.forget(event.threadID);

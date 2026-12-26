@@ -55,10 +55,11 @@ function createDashboard({ config, store, logger, accounts, connection, router }
       memory: Math.round(process.memoryUsage().rss / 1048576),
       groups: threads.length,
       users: Object.keys(store.data.users).length,
-      developer: { name: config.developer, prefix: config.prefix, ids: config.developerIds, admins: config.adminIds.length, ai: Boolean(config.ai.key) },
+      developer: { name: config.developer, prefix: config.prefix, ids: config.developerIds, admins: config.adminIds.length + store.data.admins.length, ai: Boolean(config.ai.key) },
       commands: [...router.registry.commands.values()].map((c) => ({
         name: c.name, category: c.category, description: c.description, enabled: !store.data.disabled.includes(c.name),
       })),
+      admins: store.data.admins,
       replies: router.autoReply.list(),
       accounts: accounts.list(),
       logs: logger.recent().slice(0, 80),
@@ -73,6 +74,16 @@ function createDashboard({ config, store, logger, accounts, connection, router }
       if (index >= 0) list.splice(index, 1);
       else list.push(name);
       store.save();
+    },
+    'admin.add': ({ id }) => {
+      const value = String(id || '').trim();
+      if (!/^\d{5,20}$/.test(value)) throw new Error('المعرّف يجب أن يكون أرقاماً فقط');
+      if (!store.data.admins.includes(value)) store.data.admins.push(value);
+      store.flush();
+    },
+    'admin.remove': ({ id }) => {
+      store.data.admins = store.data.admins.filter((a) => a !== id);
+      store.flush();
     },
     'reply.add': ({ trigger, response }) => router.autoReply.add(trigger, response),
     'reply.remove': ({ trigger }) => router.autoReply.remove(trigger),

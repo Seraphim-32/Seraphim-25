@@ -80,6 +80,7 @@ async function refresh() {
     item('', 'حذف الجلسة', () => confirm(`حذف ${a.label}؟`) && act('account.remove', { id: a.id })),
   ]);
   fill('accounts', accounts, 'لا توجد حسابات بعد. أضف AppState بالأسفل.');
+  fill('admins', d.admins.map((id) => item(id, 'حذف', () => act('admin.remove', { id }))), 'لا يوجد مشرفون مضافون من الواجهة.');
   fill('replies', d.replies.map((r) => item(`${r.trigger} ← ${r.response}`, 'حذف', () => act('reply.remove', { trigger: r.trigger }))), 'لا توجد ردود.');
   fill('commands', d.commands.map((c) => item(`${c.enabled ? '🟢' : '🔴'} ${c.name} — ${c.description}`,
     c.name === 'help' ? null : c.enabled ? 'تعطيل' : 'تفعيل', () => act('command.toggle', { name: c.name }))), 'لا أوامر');
@@ -108,6 +109,7 @@ onSubmit('login', async (data) => {
   }
 });
 onSubmit('addAccount', (data) => act('account.add', data));
+onSubmit('addAdmin', (data) => act('admin.add', data));
 onSubmit('addReply', (data) => act('reply.add', data));
 document.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => act(b.dataset.action, {})));
 $('logout').addEventListener('click', async () => { await api('/api/logout', {}); show(false); });

@@ -12,7 +12,7 @@ const SEEN_MAX = 2000;
 
 function createRouter({ config, store, logger, sendGapMs = 600 }) {
   const registry = loadCommands();
-  const permissions = createPermissions(config);
+  const permissions = createPermissions(config, store);
   const protection = createProtection({ store, permissions });
   const autoReply = createAutoReply(store);
   const cooldowns = new Map();

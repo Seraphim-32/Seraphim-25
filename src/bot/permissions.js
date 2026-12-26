@@ -4,7 +4,7 @@ const { call } = require('../messenger/adapter');
 
 const CACHE_MS = 60_000;
 
-function createPermissions(config) {
+function createPermissions(config, store) {
   const cache = new Map();
 
   async function threadInfo(api, threadID) {
@@ -18,7 +18,7 @@ function createPermissions(config) {
 
   async function roleOf(api, userID, threadID, isGroup) {
     if (config.developerIds.includes(userID)) return ROLES.DEVELOPER;
-    if (config.adminIds.includes(userID)) return ROLES.BOT_ADMIN;
+    if (config.adminIds.includes(userID) || store.data.admins.includes(userID)) return ROLES.BOT_ADMIN;
     if (!isGroup) return ROLES.MEMBER;
     const info = await threadInfo(api, threadID);
     const admins = (info?.adminIDs || []).map((a) => String(a?.id ?? a));
