@@ -10,7 +10,7 @@ const { handleGroupEvent } = require('./groupEvents');
 const SIGNATURE = '\n\n🪽 ─ SERAPHIM ─';
 const SEEN_MAX = 2000;
 
-function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs = 1500 }) {
+function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs = 3000 }) {
   const registry = loadCommands();
   const permissions = createPermissions(config, store);
   const protection = createProtection({ store, permissions });

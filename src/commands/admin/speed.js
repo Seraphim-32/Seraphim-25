@@ -11,7 +11,7 @@ module.exports = {
   async run({ args, store, send }) {
     const value = (args[0] || '').toLowerCase();
     if (!value) {
-      const now = store.data.replyDelayMs ?? 1500;
+      const now = store.data.replyDelayMs ?? 3000;
       return send(`⏱️ تأخير الرد الحالي: ${now / 1000} ثانية\nالخيارات: فوري، سريع، عادي، بطيء، أو عدد من 0 إلى ${MAX_SECONDS}`);
     }
     const seconds = Number(value);
