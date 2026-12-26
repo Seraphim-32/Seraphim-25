@@ -36,7 +36,7 @@ function setup() {
   const dir = temp();
   const store = new Store(dir);
   const logger = createLogger(dir, { silent: true });
-  const router = createRouter({ config, store, logger, sendGapMs: 0 });
+  const router = createRouter({ config, store, logger, sendGapMs: 0, defaultDelayMs: 0 });
   return { store, logger, router, api: fakeApi() };
 }
 

@@ -10,7 +10,7 @@ const { handleGroupEvent } = require('./groupEvents');
 const SIGNATURE = '\n\n🪽 ─ SERAPHIM ─';
 const SEEN_MAX = 2000;
 
-function createRouter({ config, store, logger, sendGapMs = 600 }) {
+function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs = 1500 }) {
   const registry = loadCommands();
   const permissions = createPermissions(config, store);
   const protection = createProtection({ store, permissions });
@@ -23,7 +23,23 @@ function createRouter({ config, store, logger, sendGapMs = 600 }) {
   // One outgoing lane with a gap between messages lowers the chance of a block.
   const outbox = new KeyedQueue({ concurrency: 1, maxPending: 200, onError });
 
-  function sendTo(api, threadID, text, replyTo) {
+  // Fire and forget: a failed or slow typing indicator must never block a reply.
+  function typing(api, on, threadID) {
+    try {
+      api.sendTypingIndicatorV2?.(on, threadID)?.catch?.((e) => logger.warn('typing:', e.message));
+    } catch (error) {
+      logger.warn('typing:', error.message);
+    }
+  }
+
+  // The wait happens outside the outbox, so one chat does not delay the others.
+  async function sendTo(api, threadID, text, replyTo) {
+    const delay = store.data.replyDelayMs ?? defaultDelayMs;
+    if (delay > 0) {
+      typing(api, true, threadID);
+      await new Promise((r) => setTimeout(r, delay));
+      typing(api, false, threadID);
+    }
     const queued = outbox.push('send', async () => {
       const args = [{ body: `${text}${SIGNATURE}` }, threadID];
       try {
