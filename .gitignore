@@ -1,0 +1,7 @@
+node_modules/
+.env
+data/
+*.log
+appstate*.json
+fbstate*.json
+Fca_Database/

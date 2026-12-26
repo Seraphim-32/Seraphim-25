@@ -1,0 +1,5 @@
+{
+  "autoUpdate": false,
+  "autoLogin": false,
+  "remoteControl": { "enabled": false, "url": "", "token": "" }
+}

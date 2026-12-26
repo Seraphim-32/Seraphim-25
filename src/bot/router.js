@@ -1,0 +1,108 @@
+'use strict';
+const { KeyedQueue, RateLimiter } = require('../core/queue');
+const { call } = require('../messenger/adapter');
+const { loadCommands, ROLES } = require('./registry');
+const { createPermissions } = require('./permissions');
+const { createProtection } = require('./protection');
+const { createAutoReply } = require('./autoreply');
+const { handleGroupEvent } = require('./groupEvents');
+
+const SIGNATURE = '\n\n🪽 ─ SERAPHIM ─';
+const SEEN_MAX = 2000;
+
+function createRouter({ config, store, logger, sendGapMs = 600 }) {
+  const registry = loadCommands();
+  const permissions = createPermissions(config);
+  const protection = createProtection({ store, permissions });
+  const autoReply = createAutoReply(store);
+  const cooldowns = new Map();
+  const seen = new Set();
+  const userLimit = new RateLimiter(8, 20_000);
+  const onError = (e) => logger.error(e);
+  const inbox = new KeyedQueue({ concurrency: 6, onError });
+  // One outgoing lane with a gap between messages lowers the chance of a block.
+  const outbox = new KeyedQueue({ concurrency: 1, maxPending: 200, onError });
+
+  function sendTo(api, threadID, text, replyTo) {
+    const queued = outbox.push('send', async () => {
+      const args = [{ body: `${text}${SIGNATURE}` }, threadID];
+      try {
+        if (replyTo) {
+          // sendMessage(message, threadID, callback, replyToMessageID)
+          await new Promise((resolve, reject) => {
+            api.sendMessage(...args, (e) => (e ? reject(e) : resolve()), replyTo);
+          });
+        } else await call(api, 'sendMessage', ...args);
+      } finally {
+        await new Promise((r) => setTimeout(r, sendGapMs));
+      }
+    });
+    if (!queued) logger.warn('طابور الإرسال ممتلئ');
+  }
+
+  async function runCommand(api, event, send) {
+    const text = event.body.slice(config.prefix.length).trim();
+    const [name = '', ...args] = text.split(/\s+/);
+    const command = registry.find(name.toLowerCase());
+    if (!command) return send(`أمر غير معروف. اكتب ${config.prefix}help`);
+    if (store.data.disabled.includes(command.name)) return send('هذا الأمر معطّل حالياً.');
+    if (command.groupOnly && !event.isGroup) return send('هذا الأمر للمجموعات فقط.');
+    const role = await permissions.roleOf(api, event.senderID, event.threadID, event.isGroup);
+    if (role < command.role) return send('⛔ لا تملك صلاحية هذا الأمر.');
+    const key = `${command.name}:${event.senderID}`;
+    if (role < ROLES.BOT_ADMIN && Date.now() < (cooldowns.get(key) || 0)) return;
+    cooldowns.set(key, Date.now() + command.cooldown * 1000);
+    if (cooldowns.size > 5000) cooldowns.delete(cooldowns.keys().next().value);
+    try {
+      await command.run({
+        api, event, args, role, send, config, store, registry, permissions, protection, autoReply,
+        rest: text.slice(name.length).trim(),
+      });
+    } catch (error) {
+      logger.error(`الأمر ${command.name}:`, error);
+      send('حدث خطأ أثناء تنفيذ الأمر. تم تسجيله.');
+    }
+  }
+
+  async function process_(api, event) {
+    const send = (message) => sendTo(api, event.threadID, message, event.messageID);
+    if (event.type === 'event') {
+      permissions.forget(event.threadID);
+      return handleGroupEvent({ api, event, store, send: (m) => sendTo(api, event.threadID, m), logger });
+    }
+    store.user(event.senderID).messages++;
+    if (event.isGroup) store.thread(event.threadID);
+    store.save();
+    if (await protection.inspect(api, event, send)) return;
+    const body = (event.body || '').trim();
+    if (!body) return;
+    event.body = body;
+    if (body.startsWith(config.prefix) && body.length > config.prefix.length) {
+      if (!userLimit.allow(event.senderID)) return;
+      return runCommand(api, event, send);
+    }
+    if (event.isGroup && !store.thread(event.threadID).autoReply) return;
+    const reply = autoReply.match(body);
+    if (reply && userLimit.allow(event.senderID)) send(reply);
+  }
+
+  // Entry point for every MQTT event.
+  function handle(event, api) {
+    if (!event || !['message', 'message_reply', 'event'].includes(event.type)) return;
+    if (!event.threadID) return;
+    const author = String(event.senderID || event.author || '');
+    if (author === String(api.getCurrentUserID())) return;
+    if (event.messageID) {
+      const id = `${event.type}:${event.messageID}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      if (seen.size > SEEN_MAX) seen.delete(seen.values().next().value);
+    }
+    const normalized = { ...event, threadID: String(event.threadID), senderID: author };
+    if (!inbox.push(normalized.threadID, () => process_(api, normalized))) logger.warn('طابور الاستقبال ممتلئ');
+  }
+
+  return { handle, registry, autoReply, queues: { inbox, outbox } };
+}
+
+module.exports = { createRouter, SIGNATURE };

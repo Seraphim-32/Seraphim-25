@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERAPHIM</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <img src="/angel.png" alt="عينا الملاك">
+    <h1>SERAPHIM</h1>
+    <p>حارس العرش · صنعه DOSK</p>
+  </header>
+
+  <form id="login" class="card" hidden>
+    <h2>بوابة الدخول</h2>
+    <label>المستخدم <input name="user" autocomplete="username" required></label>
+    <label>كلمة المرور <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>ادخل</button>
+  </form>
+
+  <main id="panel" hidden>
+    <section class="stats" id="stats"></section>
+    <div class="row">
+      <button data-action="bot.restart">إعادة الاتصال</button>
+      <button data-action="bot.stop" class="ghost">إيقاف الاتصال</button>
+      <button id="logout" class="ghost">خروج</button>
+    </div>
+
+    <section class="card">
+      <h2>الحسابات والجلسات</h2>
+      <ul id="accounts"></ul>
+      <form id="addAccount">
+        <label>اسم الحساب <input name="label" required></label>
+        <label>AppState بصيغة JSON <textarea name="appState" rows="4" required dir="ltr"></textarea></label>
+        <button>حفظ مشفّراً</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>الرد التلقائي</h2>
+      <ul id="replies"></ul>
+      <form id="addReply">
+        <label>الكلمة <input name="trigger" required maxlength="200"></label>
+        <label>الرد <input name="response" required maxlength="1000"></label>
+        <button>إضافة</button>
+      </form>
+    </section>
+
+    <section class="card"><h2>الأوامر</h2><ul id="commands"></ul></section>
+    <section class="card"><h2>إعدادات المطور DOSK</h2><ul id="developer"></ul><p class="hint">تُعدَّل من ملف .env على الاستضافة.</p></section>
+    <section class="card"><h2>سجل الأحداث والأخطاء</h2><ul id="logs" class="logs"></ul></section>
+  </main>
+
+  <div id="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
