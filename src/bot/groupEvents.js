@@ -1,5 +1,6 @@
 'use strict';
 const { call } = require('../messenger/adapter');
+const burial = require('./burial');
 
 async function handleGroupEvent({ api, event, store, send, logger }) {
   const thread = store.thread(event.threadID);
@@ -18,6 +19,9 @@ async function handleGroupEvent({ api, event, store, send, logger }) {
       return;
     }
     case 'log:unsubscribe':
+      if (String(data.leftParticipantFbId) !== me) {
+        burial.onLeave({ api, store, logger, threadID: event.threadID, leftID: String(data.leftParticipantFbId || '') });
+      }
       if (thread.welcome && String(data.leftParticipantFbId) !== me) return send('🕊️ غادرنا أحد الأعضاء.');
       return;
     case 'log:thread-name':
