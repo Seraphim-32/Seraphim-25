@@ -22,7 +22,7 @@ async function handleGroupEvent({ api, event, store, send, logger }) {
       if (String(data.leftParticipantFbId) !== me) {
         burial.onLeave({ api, store, logger, threadID: event.threadID, leftID: String(data.leftParticipantFbId || '') });
       }
-      if (thread.welcome && String(data.leftParticipantFbId) !== me) return send('🕊️ غادرنا أحد الأعضاء.');
+      if (thread.welcome && String(data.leftParticipantFbId) !== me) return send('حداد.');
       return;
     case 'log:thread-name':
       // The bot's own restore is skipped by the router, so this cannot loop.
