@@ -26,10 +26,10 @@ test('sends the preview as an audio stream', async () => {
   assert.deepEqual([...Buffer.concat(chunks)], [1, 2, 3]);
 });
 
-test('tries the second store, then says not found', async () => {
+test('tries all sources, then says not found', async () => {
   const urls = [];
   const [[text, file]] = await run('x', async (url) => (urls.push(url), json([])));
-  assert.equal(urls.length, 2);
+  assert.equal(urls.length, 5);
   assert.match(text, /لم أجد/);
   assert.equal(file, undefined);
 });
@@ -39,4 +39,15 @@ test('empty query, network error and foreign preview host are handled', async ()
   assert.match((await run('x', async () => { throw new Error('offline'); }))[0][0], /تعذّر/);
   const bad = { ...track, previewUrl: 'https://example.com/p.m4a' };
   assert.match((await run('x', async () => json([bad])))[0][0], /تعذّر/);
+});
+
+test('falls back to Deezer when iTunes has nothing or fails', async () => {
+  const hit = { title: 'D', artist: { name: 'B' }, link: 'https://www.deezer.com/track/1', preview: 'https://cdnt-preview.dzcdn.net/p.mp3' };
+  const [[text, file]] = await run('اغنية x', async (url) => {
+    if (url.includes('itunes.apple.com/search')) throw new Error('down');
+    if (url.includes('api.deezer.com')) return { ok: true, json: async () => ({ data: [hit] }) };
+    return audio;
+  });
+  assert.match(text, /D — B\nvia Deezer/);
+  assert.equal(file.path, 'song.mp3');
 });
