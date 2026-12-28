@@ -33,7 +33,7 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
   }
 
   // The wait happens outside the outbox, so one chat does not delay the others.
-  async function sendTo(api, threadID, text, replyTo) {
+  async function sendTo(api, threadID, text, replyTo, attachment) {
     const delay = store.data.replyDelayMs ?? defaultDelayMs;
     if (delay > 0) {
       typing(api, true, threadID);
@@ -41,7 +41,9 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
       typing(api, false, threadID);
     }
     const queued = outbox.push('send', async () => {
-      const args = [{ body: `${text}${SIGNATURE}` }, threadID];
+      const message = { body: `${text}${SIGNATURE}` };
+      if (attachment) message.attachment = attachment;
+      const args = [message, threadID];
       try {
         if (replyTo) {
           // sendMessage(message, threadID, callback, replyToMessageID)
@@ -49,6 +51,10 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
             api.sendMessage(...args, (e) => (e ? reject(e) : resolve()), replyTo);
           });
         } else await call(api, 'sendMessage', ...args);
+      } catch (error) {
+        // A failed upload must not leave the person without any answer.
+        if (attachment) sendTo(api, threadID, 'تعذّر إرسال المرفق.', replyTo);
+        throw error;
       } finally {
         await new Promise((r) => setTimeout(r, sendGapMs));
       }
@@ -81,7 +87,7 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
   }
 
   async function process_(api, event) {
-    const send = (message) => sendTo(api, event.threadID, message, event.messageID);
+    const send = (message, attachment) => sendTo(api, event.threadID, message, event.messageID, attachment);
     if (event.type === 'event') {
       permissions.forget(event.threadID);
       return handleGroupEvent({ api, event, store, send: (m) => sendTo(api, event.threadID, m), logger });
