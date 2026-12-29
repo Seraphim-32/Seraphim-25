@@ -10,7 +10,7 @@ const { handleGroupEvent } = require('./groupEvents');
 const SIGNATURE = '\n\n🪽 ─ SERAPHIM ─';
 const SEEN_MAX = 2000;
 
-function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs = 3000 }) {
+function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs = 3000, defaultAdminsOnly = true }) {
   const registry = loadCommands();
   const permissions = createPermissions(config, store);
   const protection = createProtection({ store, permissions });
@@ -95,8 +95,18 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     store.user(event.senderID).messages++;
     if (event.isGroup) store.thread(event.threadID);
     store.save();
-    if (await protection.inspect(api, event, send)) return;
-    const body = (event.body || '').trim();
+    let body = (event.body || '').trim();
+    // "/seraphim go" works whatever the configured prefix is.
+    if (/^\/seraphim(\s|$)/i.test(body)) body = config.prefix + body.slice(1);
+
+    // Admins-only mode: everyone else is ignored silently, with no replies and no warnings.
+    // burial confirm/stop stay open because they are the account owner's consent.
+    if (store.data.adminsOnly ?? defaultAdminsOnly) {
+      const command = body.startsWith(config.prefix) ? body.slice(config.prefix.length).trim() : '';
+      const consent = /^burial\s+(confirm|stop)$/i.test(command);
+      // isGroup=false: only bot admins and developers count, no thread lookup needed.
+      if (!consent && (await permissions.roleOf(api, event.senderID, event.threadID, false)) < ROLES.BOT_ADMIN) return;
+    } else if (await protection.inspect(api, event, send)) return;
     if (!body) return;
     event.body = body;
     if (body.startsWith(config.prefix) && body.length > config.prefix.length) {

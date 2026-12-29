@@ -16,7 +16,7 @@ test('burial: موافقة، منع تكرار، مغادرة، وحفظ دائ�
   const dir = tmp();
   const store = new Store(dir);
   const config = { prefix: '.', developerIds: [], adminIds: ['900000'], ai: {} };
-  const router = createRouter({ config, store, logger, sendGapMs: 0, defaultDelayMs: 0 });
+  const router = createRouter({ config, store, logger, sendGapMs: 0, defaultDelayMs: 0, defaultAdminsOnly: false });
   const added = [];
   const sent = [];
   const api = {

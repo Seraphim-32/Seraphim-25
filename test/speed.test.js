@@ -12,7 +12,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('speed: للمشرف فقط، ويظهر يكتب قبل الرد', async () => {
   const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'spd-')));
-  const router = createRouter({ config, store, logger: { warn() {}, error() {} }, sendGapMs: 0, defaultDelayMs: 0 });
+  const router = createRouter({ config, store, logger: { warn() {}, error() {} }, sendGapMs: 0, defaultDelayMs: 0, defaultAdminsOnly: false });
   const log = [];
   const api = {
     getCurrentUserID: () => '1',
