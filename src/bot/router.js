@@ -6,6 +6,7 @@ const { createPermissions } = require('./permissions');
 const { createProtection } = require('./protection');
 const { createAutoReply } = require('./autoreply');
 const { handleGroupEvent } = require('./groupEvents');
+const activity = require('./activity');
 
 const SIGNATURE = '\n\n🪽 ─ SERAPHIM ─';
 const SEEN_MAX = 2000;
@@ -92,6 +93,7 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
       permissions.forget(event.threadID);
       return handleGroupEvent({ api, event, store, send: (m) => sendTo(api, event.threadID, m), logger });
     }
+    activity.notify({ api, event, store });
     store.user(event.senderID).messages++;
     if (event.isGroup) store.thread(event.threadID);
     store.save();

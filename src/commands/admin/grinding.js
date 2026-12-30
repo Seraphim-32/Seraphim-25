@@ -1,174 +1,98 @@
 'use strict';
-/**
- * SERAPHIM — /grinding — رسائل تلقائية مع نظام مراقبة ذكي
- * ✦ يتوقف مؤقتاً بعد 3 رسائل متتالية بدون رد بشري
- * ✦ يستأنف عند أول رسالة بشرية في المجموعة
- * ✦ يرسل رسالة وداع ويغادر بعد 16 دقيقة من الصمت
- */
+// رسالة مجدولة بحدود ثابتة: 10 رسائل كحد أقصى، فاصل 15 ثانية على الأقل،
+// وتتوقف عند أول خطأ إرسال أو بعد 16 دقيقة دون تفاعل. لا تُستأنف بعد إعادة التشغيل.
 const { call } = require('../../messenger/adapter');
 const { ROLES } = require('../../bot/registry');
 const activity = require('../../bot/activity');
 
-const FAREWELL = 'فارقق 15 دقيقة في ¦ حہٰۣۧﹻۨ؍ۛتہٰۣۧشہٰٛ۬ﹻۨ؍ۛ🗞ﹻٰۛونہٰٛ۬يمہٰۣٱڪ ¦';
-const DEFAULT_MESSAGE = '🌸 مرحباً!';
-const MIN_SECONDS = 10;       // حد أدنى للأمان: أقل من ذلك يزيد خطر تقييد الحساب
-const MAX_SECONDS = 3600;
-const MAX_CONSECUTIVE = 3;
-const SILENCE_MS = 16 * 60 * 1000;
-const MAX_FAILS = 5;
+const MAX_MESSAGES = 10;
+const MIN_MS = 15_000;
+const MAX_MS = 24 * 60 * 60 * 1000;
+const INACTIVITY_MS = 16 * 60 * 1000;
 const MAX_TEXT = 2000;
+const MINUTE_UNITS = ['د', 'دقيقه', 'دقائق', 'm', 'min'];
 
-const timers = new Map();   // threadID -> Timeout
-const state = new Map();    // threadID -> { consecutive, paused, lastHumanTs, fails }
-let restored = false;
+const jobs = new Map(); // threadID -> { timer, sent, lastHuman }
 
-const rand = (a, b) => a + Math.random() * (b - a);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const data = (store) => (store.data.grinding ||= {});
+const normalize = (value) => String(value || '')
+  .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  .replace(/[أإآ]/g, 'ا')
+  .toLowerCase()
+  .trim();
 
-function stateOf(tid) {
-  if (!state.has(tid)) state.set(tid, { consecutive: 0, paused: false, lastHumanTs: Date.now(), fails: 0 });
-  return state.get(tid);
+function stop(threadID) {
+  const job = jobs.get(threadID);
+  if (!job) return false;
+  clearTimeout(job.timer);
+  jobs.delete(threadID);
+  return true;
 }
 
-function stop(tid) {
-  clearTimeout(timers.get(tid));
-  timers.delete(tid);
-}
-
-function deactivate(store, tid) {
-  stop(tid);
-  state.delete(tid);
-  const row = data(store)[tid];
-  if (row) { row.active = false; store.save(); }
-}
-
-function schedule(api, store, tid) {
-  stop(tid);
-  const row = data(store)[tid];
-  if (!row?.active || !row.message) return;
-  if (stateOf(tid).paused) return;
-  const ms = Math.round(rand(row.minSeconds, row.maxSeconds) * 1000);
-  timers.set(tid, setTimeout(() => tick(api, store, tid).catch(() => {}), ms));
-}
-
-async function tick(api, store, tid) {
-  timers.delete(tid);
-  const row = data(store)[tid];
-  if (!row?.active) return;
-  const st = stateOf(tid);
-
-  // 16 دقيقة بدون رد بشري: وداع ثم مغادرة
-  if (Date.now() - st.lastHumanTs > SILENCE_MS) {
-    try { await call(api, 'sendMessage', { body: FAREWELL }, tid); } catch { /* تجاهل */ }
-    await sleep(2000);
-    try { await call(api, 'removeUserFromGroup', String(api.getCurrentUserID()), tid); } catch { /* تجاهل */ }
-    deactivate(store, tid);
-    return;
-  }
-
-  // 3 رسائل متتالية بدون رد: توقف مؤقت حتى تصل رسالة بشرية
-  if (st.consecutive >= MAX_CONSECUTIVE) { st.paused = true; return; }
-
-  try {
-    await call(api, 'sendMessage', { body: row.message }, tid);
-    st.consecutive++;
-    st.fails = 0;
-  } catch {
-    // إن كان البوت خارج المجموعة أو محظوراً فلا فائدة من التكرار للأبد
-    if (++st.fails >= MAX_FAILS) return deactivate(store, tid);
-  }
-  schedule(api, store, tid);
-}
-
-function restoreAll(api, store) {
-  if (restored) return;
-  restored = true;
-  for (const [tid, row] of Object.entries(data(store))) {
-    if (row.active && row.message) {
-      stateOf(tid);
-      schedule(api, store, tid);
-    }
-  }
-}
-
-// كل رسالة بشرية تصفّر العدّاد وتستأنف الإرسال إن كان متوقفاً
-activity.on(({ api, event, store }) => {
-  restoreAll(api, store);
-  const st = state.get(event.threadID);
-  if (!st) return;
-  st.consecutive = 0;
-  st.lastHumanTs = Date.now();
-  if (st.paused) {
-    st.paused = false;
-    schedule(api, store, event.threadID);
-  }
+activity.on(({ event }) => {
+  const job = jobs.get(event.threadID);
+  if (job) job.lastHuman = Date.now();
 });
 
-// يفصل الرقمين الأخيرين (الحدّين) عن نص الرسالة مع الحفاظ على الأسطر
-function parse(rest) {
-  let text = rest.replace(/^on\b\s*/i, '');
-  const nums = [];
-  for (let i = 0; i < 2; i++) {
-    const m = text.match(/(?:^|\s)(\d{1,5})\s*$/);
-    if (!m) break;
-    nums.unshift(parseInt(m[1], 10));
-    text = text.slice(0, m.index).trimEnd();
-  }
-  return { text: text.trim(), nums };
+function start(api, store, threadID, text, intervalMs) {
+  const job = { sent: 0, lastHuman: Date.now() };
+  jobs.set(threadID, job);
+  const say = (body) => call(api, 'sendMessage', { body }, threadID);
+  const end = (notice) => {
+    stop(threadID);
+    say(notice).catch(() => {});
+  };
+
+  const tick = async () => {
+    if (jobs.get(threadID) !== job) return;
+    if (store.data.disabled.includes('grinding')) return stop(threadID);
+    if (Date.now() - job.lastHuman >= INACTIVITY_MS) return end('⏹️ توقف GRINDING لغياب التفاعل.');
+    try {
+      await say(text);
+    } catch {
+      return stop(threadID); // أي قيد أو خطأ في الإرسال يوقف التكرار
+    }
+    if (jobs.get(threadID) !== job) return; // أُوقف أثناء الإرسال
+    if (++job.sent >= MAX_MESSAGES) return end(`✅ انتهى GRINDING بعد ${MAX_MESSAGES} رسائل.`);
+    job.timer = setTimeout(tick, intervalMs);
+  };
+  job.timer = setTimeout(tick, intervalMs);
 }
 
 module.exports = {
   name: 'grinding',
-  aliases: ['grind'],
-  description: 'رسائل تلقائية ذكية مع نظام مراقبة',
-  usage: 'grinding [رسالة] [min] [max] | off | status',
+  aliases: ['grind', 'قريندينغ'],
+  description: `رسالة مجدولة، بحد أقصى ${MAX_MESSAGES} مرات`,
+  usage: 'grinding الرسالة 20ث | 1د | off',
   role: ROLES.BOT_ADMIN,
   groupOnly: true,
-  async run({ api, event, args, rest, store, send }) {
-    const tid = event.threadID;
-    restoreAll(api, store);
-    const sub = (args[0] || '').toLowerCase();
-    const row = data(store)[tid];
+  async run({ api, event, args, rest, store, send, config }) {
+    const threadID = event.threadID;
+    if (args.length === 1 && ['off', 'ايقاف', 'وقف'].includes(normalize(args[0]))) {
+      return send(stop(threadID) ? '🛑 تم إيقاف GRINDING في هذه المجموعة.' : 'ℹ️ لا يوجد تكرار يعمل حالياً.');
+    }
 
-    if (!sub || sub === 'status') {
-      if (!row?.active) return send('💤 Grinding غير مفعّل في هذه المجموعة.');
-      const st = stateOf(tid);
+    const token = args[args.length - 1] || '';
+    const match = normalize(token).match(/^(\d+)(ث|ثانيه|ثواني|د|دقيقه|دقائق|s|sec|m|min)$/);
+    if (!match) {
+      const p = config.prefix;
       return send(
-        `🕊 Grinding — ${st.paused ? '⏸ متوقف مؤقتاً (ينتظر رداً)' : '▶️ نشط'}\n` +
-        `📝 الرسالة: ${row.message}\n` +
-        `⏱ كل: ${row.minSeconds}–${row.maxSeconds} ثانية\n` +
-        `🔢 رسائل متتالية: ${st.consecutive}/${MAX_CONSECUTIVE}`
+        `طريقة الاستخدام:\n${p}grinding اهلا بالجميع 20ث\n${p}grinding صباح الخير 1د\n\n` +
+        `للإيقاف: ${p}grinding off\nالفاصل من 15 ثانية إلى 24 ساعة، وبحد أقصى ${MAX_MESSAGES} رسائل.`
       );
     }
 
-    if (sub === 'off' || sub === 'stop') {
-      deactivate(store, tid);
-      return send('✅ تم إيقاف Grinding.');
-    }
+    const text = rest.slice(0, -token.length).trim().slice(0, MAX_TEXT);
+    if (!text) return send(`❗ اكتب الرسالة قبل الوقت، مثال: ${config.prefix}grinding اهلا 20ث`);
+    const intervalMs = Number(match[1]) * (MINUTE_UNITS.includes(match[2]) ? 60_000 : 1000);
+    if (intervalMs < MIN_MS || intervalMs > MAX_MS) return send('⏱️ الفاصل يجب أن يكون بين 15 ثانية و24 ساعة.');
+    if (jobs.has(threadID)) return send(`⚠️ يوجد تكرار يعمل بالفعل. أرسل ${config.prefix}grinding off أولاً.`);
 
-    const { text, nums } = parse(rest);
-    const message = (text || row?.message || DEFAULT_MESSAGE).slice(0, MAX_TEXT);
-    const clamp = (n) => Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, n));
-    const minSeconds = clamp(nums[0] || 60);
-    const maxSeconds = Math.max(clamp(nums[1] || minSeconds), minSeconds);
-
-    data(store)[tid] = { active: true, message, minSeconds, maxSeconds };
-    store.save();
-    state.set(tid, { consecutive: 0, paused: false, lastHumanTs: Date.now(), fails: 0 });
-    schedule(api, store, tid);
-
-    const clamped = (nums[0] && nums[0] < MIN_SECONDS) || (nums[1] && nums[1] < MIN_SECONDS);
-    send(
-      `✅ تم تفعيل Grinding\n` +
-      `📝 "${message}"\n` +
-      `⏱ كل ${minSeconds}–${maxSeconds} ثانية` +
-      `${clamped ? ` (الحد الأدنى ${MIN_SECONDS} ثوانٍ)` : ''}\n` +
-      `🧠 يتوقف بعد ${MAX_CONSECUTIVE} رسائل بدون رد\n` +
-      `⚠️ يغادر بعد 16 دقيقة صمت`
+    start(api, store, threadID, text, intervalMs);
+    return send(
+      `✅ تم تشغيل GRINDING.\n💬 الرسالة: ${text}\n⏱️ الفاصل: ${token}\n` +
+      `🔒 بحد أقصى ${MAX_MESSAGES} رسائل\n🛑 للإيقاف: ${config.prefix}grinding off`
     );
   },
 };
 
-// للاختبارات فقط
-module.exports._internals = { timers, state, parse, tick, schedule, FAREWELL };
+module.exports._internals = { jobs };
