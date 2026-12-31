@@ -10,7 +10,6 @@ const DEFAULTS = () => ({
   admins: [],
   accounts: [],
   activeAccount: null,
-  commandTeaseEnabled: true,
 });
 
 class Store {
