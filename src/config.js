@@ -14,7 +14,7 @@ function loadEnv(file = path.join(ROOT, '.env')) {
 }
 
 function list(value) {
-  return String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return String(value || '').split(/[,;\s]+/).map((s) => s.replace(/^["']+|["']+$/g, '').trim()).filter(Boolean);
 }
 
 function load() {
