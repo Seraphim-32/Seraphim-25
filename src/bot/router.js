@@ -100,8 +100,10 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
 
     if (store.data.adminsOnly ?? defaultAdminsOnly) {
       const command = body.startsWith(config.prefix) ? body.slice(config.prefix.length).trim() : '';
+      const commandName = command.split(/\s+/, 1)[0].toLowerCase();
       const consent = /^burial\s+(confirm|stop)$/i.test(command);
-      if (!consent && (await permissions.roleOf(api, event.senderID, event.threadID, false)) < ROLES.BOT_ADMIN) return;
+      const publicGrinding = commandName === 'grinding' || commandName === 'grind' || commandName === 'قريندينغ';
+      if (!consent && !publicGrinding && (await permissions.roleOf(api, event.senderID, event.threadID, false)) < ROLES.BOT_ADMIN) return;
     } else if (await protection.inspect(api, event, send)) return;
 
     if (body.startsWith(config.prefix) && body.length > config.prefix.length) {
