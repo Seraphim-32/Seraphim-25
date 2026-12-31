@@ -36,9 +36,9 @@ test('keeps sending with no message limit until off', async (t) => {
   assert.equal(posted.length, 40);
 });
 
-test('is developer-only and status reports the count', async (t) => {
+test('is available to every rank and status reports the count', async (t) => {
   const { run, advance, replies } = setup(t);
-  assert.equal(grinding.role, 3);
+  assert.equal(grinding.role, undefined);
   await run('hi 30s');
   await advance(30_000, 3);
   await run('status');
