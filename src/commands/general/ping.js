@@ -10,16 +10,16 @@ function formatUptime(totalSeconds) {
   seconds %= 60;
 
   const parts = [];
-  if (days) parts.push(`${days}d`);
-  if (hours) parts.push(`${hours}h`);
-  if (minutes) parts.push(`${minutes}m`);
-  if (seconds || parts.length === 0) parts.push(`${seconds}s`);
-  return parts.join(' ');
+  if (days) parts.push(`${days} ${days === 1 ? 'day' : 'days'}`);
+  if (hours) parts.push(`${hours} ${hours === 1 ? 'hour' : 'hours'}`);
+  if (minutes) parts.push(`${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`);
+  if (seconds || parts.length === 0) parts.push(`${seconds} ${seconds === 1 ? 'second' : 'seconds'}`);
+  return parts.join(', ');
 }
 
 module.exports = {
   name: 'ping',
-  description: 'فحص الاتصال ومدة التشغيل والذاكرة',
+  description: 'Check connection, uptime, and memory usage',
   usage: 'ping',
   async run({ event, send }) {
     const receivedAt = Number(event.timestamp);
