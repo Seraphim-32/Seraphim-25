@@ -3,7 +3,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const sharp = require('sharp');
 
 function escapeXml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({
@@ -18,8 +17,18 @@ function cleanName(value) {
 function createCommandTease(root) {
   const imagePath = path.join(root, 'assets', 'command-tease.jpg');
   let cachedBase = null;
+  let sharp;
 
   async function render(displayName) {
+    // Load Sharp only when the feature is used so a missing optional native
+    // dependency cannot prevent the whole bot from starting.
+    if (!sharp) {
+      try {
+        sharp = require('sharp');
+      } catch {
+        throw new Error('Sharp is not installed. Run: npm install sharp@0.33.5');
+      }
+    }
     if (!fs.existsSync(imagePath)) throw new Error('صورة Command Tease غير موجودة في assets/command-tease.jpg');
     if (!cachedBase) cachedBase = await fs.promises.readFile(imagePath);
     const name = cleanName(displayName);
