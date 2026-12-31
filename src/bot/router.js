@@ -1,5 +1,6 @@
 'use strict';
 const { KeyedQueue, RateLimiter } = require('../core/queue');
+const fs = require('fs');
 const { call } = require('../messenger/adapter');
 const { loadCommands, ROLES } = require('./registry');
 const { createPermissions } = require('./permissions');
@@ -40,6 +41,8 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     }
     const queued = outbox.push('send', async () => {
       const message = { body: `${text}${SIGNATURE}` };
+      if (attachment?.filePath) message.attachment = fs.createReadStream(attachment.filePath);
+      else if (attachment) message.attachment = attachment;
       const args = [message, threadID];
       try {
         if (replyTo) {
