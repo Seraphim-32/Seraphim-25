@@ -17,8 +17,8 @@ function createPermissions(config, store) {
   }
 
   async function roleOf(api, userID, threadID, isGroup) {
-    if (config.developerIds.includes(userID)) return ROLES.DEVELOPER;
-    if (config.adminIds.includes(userID) || store.data.admins.includes(userID)) return ROLES.BOT_ADMIN;
+    if (config.developerIds.includes(String(userID))) return ROLES.DEVELOPER;
+    if (config.adminIds.includes(String(userID)) || store.data.admins.includes(userID)) return ROLES.BOT_ADMIN;
     if (!isGroup) return ROLES.MEMBER;
     const info = await threadInfo(api, threadID);
     const admins = (info?.adminIDs || []).map((a) => String(a?.id ?? a));

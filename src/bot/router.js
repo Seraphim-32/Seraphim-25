@@ -71,7 +71,7 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     if (store.data.disabled.includes(command.name)) return send('هذا الأمر معطّل حالياً.');
     if (command.groupOnly && !event.isGroup) return send('هذا الأمر للمجموعات فقط.');
     const role = await permissions.roleOf(api, event.senderID, event.threadID, event.isGroup);
-    if (role < command.role) return send('⛔ لا تملك صلاحية هذا الأمر.');
+    if (role < command.role) return send(`⛔ لا تملك صلاحية هذا الأمر.\nمعرّفك: ${event.senderID} | رتبتك: ${role} | المطلوب: ${command.role} | مطوّرون مسجّلون: ${config.developerIds.length}`);
     const key = `${command.name}:${event.senderID}`;
     if (role < ROLES.BOT_ADMIN && Date.now() < (cooldowns.get(key) || 0)) return;
     cooldowns.set(key, Date.now() + command.cooldown * 1000);
