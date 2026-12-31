@@ -2,7 +2,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const grinding = require('../src/commands/admin/grinding');
-const activity = require('../src/bot/activity');
 
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -17,9 +16,8 @@ function setup(t, fail = false) {
     api, store, rest, args: rest.split(/\s+/), event: { threadID },
     config: { prefix: '.' }, send: (m) => replies.push(m),
   });
-  const advance = async (ms, times = 1, human = false) => {
+  const advance = async (ms, times = 1) => {
     for (let i = 0; i < times; i++) {
-      if (human) activity.notify({ event: { threadID: '5' } });
       t.mock.timers.tick(ms);
       await flush();
     }
@@ -27,12 +25,26 @@ function setup(t, fail = false) {
   return { run, advance, posted, replies };
 }
 
-test('stops by itself after 10 messages', async (t) => {
+test('keeps sending with no message limit until off', async (t) => {
   const { run, advance, posted } = setup(t);
   await run('مرحبا بالجميع 20ث');
-  await advance(20_000, 15, true);
-  assert.equal(posted.filter((m) => m === 'مرحبا بالجميع').length, 10);
-  assert.equal(posted.length, 11); // مع رسالة الانتهاء
+  await advance(20_000, 40); // أكثر بكثير من 10 رسائل ومن 16 دقيقة بلا تفاعل
+  assert.equal(posted.length, 40);
+  assert.ok(posted.every((m) => m === 'مرحبا بالجميع'));
+  await run('off');
+  await advance(20_000, 5);
+  assert.equal(posted.length, 40);
+});
+
+test('is developer-only and status reports the count', async (t) => {
+  const { run, advance, replies } = setup(t);
+  assert.equal(grinding.role, 3);
+  await run('hi 30s');
+  await advance(30_000, 3);
+  await run('status');
+  assert.match(replies.at(-1), /أُرسلت: 3/);
+  await run('off');
+  assert.match(replies.at(-1), /أُرسلت 3 رسالة/);
 });
 
 test('rejects short intervals and a second run, and off stops it', async (t) => {
@@ -45,13 +57,6 @@ test('rejects short intervals and a second run, and off stops it', async (t) => 
   await run('off');
   await advance(30_000, 3);
   assert.equal(posted.length, 0);
-});
-
-test('stops after 16 minutes without members', async (t) => {
-  const { run, advance, posted } = setup(t);
-  await run('hi 10m');
-  await advance(10 * 60_000, 4);
-  assert.deepEqual(posted, ['hi', '⏹️ توقف GRINDING لغياب التفاعل.']);
 });
 
 test('stops at the first send error', async (t) => {
