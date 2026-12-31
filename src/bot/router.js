@@ -6,6 +6,7 @@ const { createPermissions } = require('./permissions');
 const { createProtection } = require('./protection');
 const { createAutoReply } = require('./autoreply');
 const { handleGroupEvent } = require('./groupEvents');
+const { createCommandTease } = require('./command-tease');
 const activity = require('./activity');
 
 const SIGNATURE = '\n\n🪽 ─ SERAPHIM ─';
@@ -16,15 +17,14 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
   const permissions = createPermissions(config, store);
   const protection = createProtection({ store, permissions });
   const autoReply = createAutoReply(store);
+  const commandTease = createCommandTease(config.root);
   const cooldowns = new Map();
   const seen = new Set();
   const userLimit = new RateLimiter(8, 20_000);
   const onError = (e) => logger.error(e);
   const inbox = new KeyedQueue({ concurrency: 6, onError });
-  // One outgoing lane with a gap between messages lowers the chance of a block.
   const outbox = new KeyedQueue({ concurrency: 1, maxPending: 200, onError });
 
-  // Fire and forget: a failed or slow typing indicator must never block a reply.
   function typing(api, on, threadID) {
     try {
       api.sendTypingIndicatorV2?.(on, threadID)?.catch?.((e) => logger.warn('typing:', e.message));
@@ -33,7 +33,6 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     }
   }
 
-  // The wait happens outside the outbox, so one chat does not delay the others.
   async function sendTo(api, threadID, text, replyTo, attachment) {
     const delay = store.data.replyDelayMs ?? defaultDelayMs;
     if (delay > 0) {
@@ -42,25 +41,62 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
       typing(api, false, threadID);
     }
     const queued = outbox.push('send', async () => {
-      const message = { body: `${text}${SIGNATURE}` };
+      const message = { body: `${text || ''}${SIGNATURE}` };
       if (attachment) message.attachment = attachment;
       const args = [message, threadID];
       try {
         if (replyTo) {
-          // sendMessage(message, threadID, callback, replyToMessageID)
           await new Promise((resolve, reject) => {
             api.sendMessage(...args, (e) => (e ? reject(e) : resolve()), replyTo);
           });
         } else await call(api, 'sendMessage', ...args);
       } catch (error) {
-        // A failed upload must not leave the person without any answer.
-        if (attachment) sendTo(api, threadID, 'تعذّر إرسال المرفق.', replyTo);
+        if (attachment) logger.error('تعذر إرسال صورة Command Tease:', error);
         throw error;
       } finally {
         await new Promise((r) => setTimeout(r, sendGapMs));
       }
     });
     if (!queued) logger.warn('طابور الإرسال ممتلئ');
+  }
+
+  async function getSenderName(api, senderID) {
+    try {
+      const info = await call(api, 'getUserInfo', senderID);
+      const profile = info?.[String(senderID)] || info?.[senderID] || info;
+      const name = profile?.name || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
+      if (name) return String(name).replace(/[\r\n\t]/g, ' ').trim().slice(0, 24);
+    } catch (error) {
+      logger.warn('تعذر جلب اسم صاحب الأمر:', error.message);
+    }
+    return String(senderID).slice(0, 24);
+  }
+
+  async function interceptCommand(api, event, body, send) {
+    const isDeveloper = config.developerIds.includes(String(event.senderID));
+    const control = body.match(/^(?:[./!#-]?seraphim)\s+(off|on)$/i);
+    if (control && isDeveloper) {
+      store.data.commandTeaseEnabled = control[1].toLowerCase() === 'on';
+      store.save();
+      send(store.data.commandTeaseEnabled
+        ? 'تم تفعيل نظام Command Tease.'
+        : 'تم إيقاف نظام Command Tease. عادت الأوامر للعمل حسب الصلاحيات.');
+      return true;
+    }
+
+    const isCommand = body.startsWith(config.prefix) && body.length > config.prefix.length;
+    if (!isCommand || isDeveloper || store.data.commandTeaseEnabled === false) return false;
+    if (!userLimit.allow(event.senderID)) return true;
+
+    try {
+      const name = await getSenderName(api, event.senderID);
+      const image = await commandTease.render(name);
+      send('', image);
+    } catch (error) {
+      logger.error('Command Tease:', error);
+      send('تعذر تجهيز صورة الرد حالياً.');
+    }
+    return true;
   }
 
   async function runCommand(api, event, send) {
@@ -98,19 +134,19 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     if (event.isGroup) store.thread(event.threadID);
     store.save();
     let body = (event.body || '').trim();
-    // "/seraphim go" works whatever the configured prefix is.
     if (/^\/seraphim(\s|$)/i.test(body)) body = config.prefix + body.slice(1);
+    if (!body) return;
+    event.body = body;
 
-    // Admins-only mode: everyone else is ignored silently, with no replies and no warnings.
-    // burial confirm/stop stay open because they are the account owner's consent.
+    // This developer-only switch and interceptor run before admins-only filtering.
+    if (await interceptCommand(api, event, body, send)) return;
+
     if (store.data.adminsOnly ?? defaultAdminsOnly) {
       const command = body.startsWith(config.prefix) ? body.slice(config.prefix.length).trim() : '';
       const consent = /^burial\s+(confirm|stop)$/i.test(command);
-      // isGroup=false: only bot admins and developers count, no thread lookup needed.
       if (!consent && (await permissions.roleOf(api, event.senderID, event.threadID, false)) < ROLES.BOT_ADMIN) return;
     } else if (await protection.inspect(api, event, send)) return;
-    if (!body) return;
-    event.body = body;
+
     if (body.startsWith(config.prefix) && body.length > config.prefix.length) {
       if (!userLimit.allow(event.senderID)) return;
       return runCommand(api, event, send);
@@ -120,7 +156,6 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     if (reply && userLimit.allow(event.senderID)) send(reply);
   }
 
-  // Entry point for every MQTT event.
   function handle(event, api) {
     if (!event || !['message', 'message_reply', 'event'].includes(event.type)) return;
     if (!event.threadID) return;
