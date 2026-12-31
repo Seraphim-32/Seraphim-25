@@ -1,4 +1,8 @@
 'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const IMAGE = path.join(__dirname, '..', '..', '..', 'assets', 'ping.jpg');
 
 function formatUptime(totalSeconds) {
   let seconds = Math.max(0, Math.floor(totalSeconds));
@@ -29,6 +33,7 @@ module.exports = {
     const uptime = formatUptime(process.uptime());
     const mb = Math.round(process.memoryUsage().rss / 1048576);
 
+    const image = fs.existsSync(IMAGE) ? fs.createReadStream(IMAGE) : undefined;
     await send(
       `╭─── ⚜︎ SERAPHIM SYSTEM
 │
@@ -39,7 +44,8 @@ module.exports = {
 │ 🌐 Status : ONLINE
 │ 💾 Memory : ${mb} MB
 │
-╰─── Developed by DOSK`
+╰─── Developed by DOSK`,
+      image
     );
   },
 };
