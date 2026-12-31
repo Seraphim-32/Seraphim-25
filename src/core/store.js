@@ -10,6 +10,7 @@ const DEFAULTS = () => ({
   admins: [],
   accounts: [],
   activeAccount: null,
+  commandTeaseEnabled: true,
 });
 
 class Store {
@@ -45,14 +46,12 @@ class Store {
     return this.data.users[id];
   }
 
-  // Debounced, so a burst of messages causes one disk write.
   save() {
     if (this.timer) return;
     this.timer = setTimeout(() => this.flush(), 1000);
     this.timer.unref();
   }
 
-  // Write to a temp file then rename, so a crash cannot leave half a file.
   flush() {
     clearTimeout(this.timer);
     this.timer = null;
