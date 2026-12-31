@@ -40,6 +40,7 @@ function createRouter({ config, store, logger, sendGapMs = 600, defaultDelayMs =
     }
     const queued = outbox.push('send', async () => {
       const message = { body: `${text}${SIGNATURE}` };
+      if (attachment) message.attachment = attachment;
       const args = [message, threadID];
       try {
         if (replyTo) {
