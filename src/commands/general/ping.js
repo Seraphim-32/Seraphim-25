@@ -1,5 +1,7 @@
 'use strict';
 
+const path = require('path');
+
 function formatUptime(totalSeconds) {
   let seconds = Math.max(0, Math.floor(totalSeconds));
   const days = Math.floor(seconds / 86400);
@@ -39,7 +41,8 @@ module.exports = {
 │ 🌐 Status : ONLINE
 │ 💾 Memory : ${mb} MB
 │
-╰─── Developed by DOSK`
+╰─── Developed by DOSK`,
+      { filePath: path.join(__dirname, '../../../assets/seraphim-ping.jpg') }
     );
   },
 };
