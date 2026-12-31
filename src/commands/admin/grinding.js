@@ -3,7 +3,6 @@
 // لا يتوقف إلا بأمر grinding off من المطوّر، أو عند أول خطأ إرسال (حظر/طرد) حمايةً للحساب.
 // لا يُستأنف بعد إعادة تشغيل البوت.
 const { call } = require('../../messenger/adapter');
-const { ROLES } = require('../../bot/registry');
 
 const MIN_MS = 15_000;
 const MAX_MS = 24 * 60 * 60 * 1000;
@@ -51,7 +50,6 @@ module.exports = {
   aliases: ['grind', 'قريندينغ'],
   description: 'تكرار رسالة بلا توقف بالفاصل الذي تحدده، حتى grinding off',
   usage: 'grinding الرسالة 20ث | 1د | status | off',
-  role: ROLES.DEVELOPER,
   groupOnly: true,
   async run({ api, event, args, rest, store, send, config }) {
     const threadID = event.threadID;
